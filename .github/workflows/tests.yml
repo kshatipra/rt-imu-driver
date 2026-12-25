@@ -5,6 +5,17 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - run: sudo apt-get update && sudo apt-get install -y i2c-tools linux-headers-$(uname -r) linux-modules-extra-$(uname -r)
+      - run: sudo apt-get update && sudo apt-get install -y i2c-tools linux-headers-$(uname -r)
       - run: make
+      - name: Get i2c-stub
+        run: |
+          modinfo i2c-stub && exit 0
+          # GitHub's kernel comes without it, so build it from the kernel source
+          version=$(uname -r | cut -d. -f1,2)
+          mkdir /tmp/stub && cd /tmp/stub
+          curl -sSfO "https://raw.githubusercontent.com/torvalds/linux/v$version/drivers/i2c/i2c-stub.c"
+          echo "obj-m += i2c-stub.o" > Makefile
+          make -C "/lib/modules/$(uname -r)/build" M=/tmp/stub modules
+          sudo install -D i2c-stub.ko "/lib/modules/$(uname -r)/extra/i2c-stub.ko"
+          sudo depmod
       - run: sudo ./test_with_stub.sh
